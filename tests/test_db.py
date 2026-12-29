@@ -10,8 +10,6 @@ if str(ROOT) not in sys.path:
 from rag_engine.storage.database import DB_PATH as SQLITE_DB_PATH, init_db
 from rag_engine.storage.database import get_all_sessions, get_session_history
 from rag_engine.storage.chroma_memory import CHROMA_PATH, get_memory_collection
-from Chatbot_App.app import model, tokenizer
-from mlx_lm import generate
 
 
 def print_sqlite_summary():
@@ -67,6 +65,11 @@ def print_chroma_summary():
 
 
 def summarize_conversation(text: str, max_tokens: int = 90) -> str:
+    # Imported here because app.py loads the full chat model at import time, and
+    # pytest imports this module on every run.
+    from Chatbot_App.app import model, tokenizer
+    from mlx_lm import generate
+
     prompt = tokenizer.apply_chat_template(
         [
             {
@@ -83,6 +86,7 @@ def summarize_conversation(text: str, max_tokens: int = 90) -> str:
         ],
         tokenize=False,
         add_generation_prompt=True,
+        enable_thinking=False,
     )
     output = generate(
         model,

@@ -25,11 +25,22 @@ app = Flask(__name__)
 init_db()
 
 mx.set_default_device(mx.Device(mx.gpu))
-MODEL_NAME = "mlx-community/Llama-3.2-3B-Instruct-4bit"
+# MLX keeps freed GPU buffers for reuse; cap that so a large model leaves room
+# for the rest of the system.
+mx.set_cache_limit(512 * 1024 * 1024)
+# Any chat model supported by the installed mlx-lm works here; set CHATBOT_MODEL
+# to a Hugging Face repo id to override the default.
+DEFAULT_MODEL_NAME = "mlx-community/gemma-4-26b-a4b-it-4bit"
+MODEL_NAME = os.environ.get("CHATBOT_MODEL") or DEFAULT_MODEL_NAME
 model, tokenizer = load(MODEL_NAME)
 
 MODEL_DISPLAY_NAME = MODEL_NAME.split("/")[-1]
-MODEL_PARAMETER_LABEL = "≈3B params (4-bit quantized)"
+MODEL_PARAMETER_LABELS = {
+    DEFAULT_MODEL_NAME: "≈26B params, mixture-of-experts (4-bit quantized)",
+    "mlx-community/gemma-4-e4b-it-4bit": "E4B (4-bit quantized)",
+    "mlx-community/Llama-3.2-3B-Instruct-4bit": "≈3B params (4-bit quantized)",
+}
+MODEL_PARAMETER_LABEL = MODEL_PARAMETER_LABELS.get(MODEL_NAME, "custom model")
 RECENT_MESSAGE_WINDOW = 10
 LONG_TERM_MEMORY_LIMIT = 5
 EXTERNAL_KNOWLEDGE_LIMIT = 5
@@ -230,7 +241,14 @@ def analyze():
             )
         prompt_messages.append({"role": "user", "content": question_content})
 
-        prompt = tokenizer.apply_chat_template(prompt_messages, tokenize=False, add_generation_prompt=True)
+        # mlx-lm turns thinking on by default for models that support it, which
+        # would put the reasoning in the reply and use up max_tokens.
+        prompt = tokenizer.apply_chat_template(
+            prompt_messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=False,
+        )
 
         ai_response = generate(model, tokenizer, prompt=prompt, max_tokens=512, verbose=False)
         ai_response = ai_response.strip()
