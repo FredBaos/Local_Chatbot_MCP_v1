@@ -4,7 +4,7 @@ A fully local, privacy-preserving chatbot for Apple Silicon Macs. Inference runs
 
 ## Features
 
-- **Local inference** — Llama-3.2-3B-Instruct (4-bit) served via MLX, no cloud API calls
+- **Local inference** — Gemma 4 26B (4-bit, mixture-of-experts) served via MLX, no cloud API calls; the model is [configurable](#choosing-a-model)
 - **RAG pipeline** — chunking, embedding, and ChromaDB storage for semantic retrieval over external knowledge
 - **Multi-collection knowledge base** — `tech_news` (TLDR newsletters, web-crawled), `car_specs` (~30,000 canonical vehicle trim/engine specs), and `car_reviews` (TopGear driving impressions), each independently refreshable
 - **Dual memory architecture** — SQLite for short-term session history, ChromaDB for long-term cross-chat recall
@@ -63,6 +63,8 @@ All three reference-knowledge collections support an optional `CHROMA_DISTANCE_T
 ## Prerequisites
 
 - **Apple Silicon Mac** (M-series) — MLX requires Apple's GPU/Neural Engine and does not run on Intel Macs or other platforms
+- **24 GB of RAM** for the default model, with heavy apps closed; on smaller Macs, [choose a lighter model](#choosing-a-model)
+- **~16 GB of free disk space** for the default model's weights
 - **macOS** with [Homebrew](https://brew.sh) installed
 - **Git**, configured with your name, email, and SSH key
 - **[uv](https://docs.astral.sh/uv/)** for Python environment and package management (`brew install uv`)
@@ -107,6 +109,34 @@ python Chatbot_App/app.py
 ```
 
 Then open `http://127.0.0.1:5000` in a browser. Each new chat tab gets its own session ID; conversations persist in SQLite and are recoverable across restarts.
+
+The first launch downloads the default model (~15.4 GB) to `~/.cache/huggingface`; later launches load it from disk.
+
+### Choosing a model
+
+Set `CHATBOT_MODEL` to a Hugging Face repo ID to use a different model:
+
+```bash
+CHATBOT_MODEL=mlx-community/gemma-4-e4b-it-4bit python Chatbot_App/app.py
+```
+
+| Model | Download | When to use it |
+| --- | --- | --- |
+| `mlx-community/gemma-4-26b-a4b-it-4bit` (default) | 15.4 GB | Default; more accurate than Llama 3.2 3B in the check below. Needs 24 GB of RAM |
+| `mlx-community/gemma-4-e4b-it-4bit` | 5.2 GB | Lighter option when memory is tight (not yet tested with this app) |
+| `mlx-community/Llama-3.2-3B-Instruct-4bit` | 1.8 GB | Previous default; smallest and fastest |
+
+Any other chat model must have an architecture supported by the installed `mlx-lm` version. The model loads once at startup, so restart the app to switch. Thinking mode is turned off, because the reasoning would otherwise appear in the reply and use up the 512-token limit.
+
+Measured on a MacBook Pro M4 Pro with 24 GB of RAM, with four questions sent through `/analyze` (prompts of roughly 3,700-4,500 tokens):
+
+| | Gemma 4 26B | Llama 3.2 3B |
+| --- | --- | --- |
+| Generation speed | ~68 tokens/s | ~90 tokens/s |
+| Time per answer | 8-12 s | 4.5-11 s |
+| Peak GPU memory | 16.0 GB | 3.1 GB |
+
+With Gemma loaded, about a quarter of system memory stays free. macOS moved about 3.6 GB of other apps' memory to swap the first time it loaded, so close heavy apps before starting.
 
 ### Refreshing the knowledge base
 
@@ -190,6 +220,7 @@ Cursor works the same way via its own `mcp.json`, with the identical `command`/`
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
+| `CHATBOT_MODEL` | Hugging Face repo ID of the MLX chat model to load (see [Choosing a model](#choosing-a-model)) | `mlx-community/gemma-4-26b-a4b-it-4bit` |
 | `CHROMA_DISTANCE_THRESHOLD` | Max Chroma distance for retrieval results before they're excluded from the prompt | unset (no filtering) |
 
 ## Improvements
